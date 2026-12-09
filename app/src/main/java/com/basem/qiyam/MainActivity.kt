@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         requestedTab.value = tabFrom(intent)
         Secrets.migrate(this)
         SyncWorker.schedule(this)
+        NightlyReminder.schedule(this)
         setContent { QiyamTheme { AppShell(requestedTab.value) } }
     }
 
@@ -99,8 +100,14 @@ private fun AppShell(requested: Tab?) {
     val locationPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) fetchLocation(ctx, prefs) { }
     }
+    val notifyPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
         if (!prefs.hasLocation) locationPerm.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+        // Once, so the nightly reminder can show (Android 13+ asks for notifications separately).
+        else if (android.os.Build.VERSION.SDK_INT >= 33 && !NightlyReminder.canNotify(ctx) && !prefs.getBool("notifyAsked")) {
+            prefs.putBool("notifyAsked", true)
+            notifyPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     BackHandler(enabled = tab != Tab.TODAY) { tab = Tab.TODAY }

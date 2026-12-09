@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -180,11 +181,11 @@ fun TodayScreen(onOpen: (Tab) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.weight(1.15f)) { timeline() }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    scoreCard(); nextUp(); history()
+                    scoreCard(); nextUp(); history(); ReminderCard()
                 }
             }
         } else {
-            scoreCard(); nextUp(); timeline(); history()
+            scoreCard(); nextUp(); timeline(); history(); ReminderCard()
         }
     }
 
@@ -192,6 +193,59 @@ fun TodayScreen(onOpen: (Tab) -> Unit) {
         GymTypeDialog(onPick = { type ->
             log.setText(day, "gym", type); log.setValue(day, "gym", 1); gymPicker = false
         }, onDismiss = { gymPicker = false })
+    }
+}
+
+/** Switch the nightly "log your day" reminder on or off and pick its time. */
+@Composable
+fun ReminderCard() {
+    val ctx = LocalContext.current
+    val prefs = remember { Prefs(ctx) }
+    val on = NightlyReminder.enabled(prefs)
+    val mins = NightlyReminder.minutes(prefs)
+    var allowed by remember { mutableStateOf(NightlyReminder.canNotify(ctx)) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { allowed = it }
+    Card {
+        Row(Modifier.testTag("reminder_card"), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Nightly reminder", color = Night.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (on) "Each night, if anything's still unlogged" else "Off",
+                    color = Night.Muted, fontSize = 13.sp,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = on,
+                onCheckedChange = { v ->
+                    NightlyReminder.set(ctx, v, mins)
+                    if (v && !allowed && android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                },
+                modifier = Modifier.testTag("reminder_switch"),
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = Night.Good),
+            )
+        }
+        if (on) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable(onClickLabel = "Change reminder time") {
+                        android.app.TimePickerDialog(ctx, { _, h, m -> NightlyReminder.set(ctx, true, h * 60 + m) }, mins / 60, mins % 60, true).show()
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Time", color = Night.Text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(String.format(java.util.Locale.US, "%02d:%02d", mins / 60, mins % 60), color = Night.Gold, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (!allowed) {
+                TextButton(
+                    onClick = {
+                        if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) { Text("Notifications are off for BE. Allow them", color = Night.Gold, fontSize = 14.sp) }
+            }
+        }
     }
 }
 
