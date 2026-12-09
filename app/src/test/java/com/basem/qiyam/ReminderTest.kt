@@ -51,11 +51,14 @@ class ReminderTest {
 
     @Test fun schedulingBooksOneAlarmAndSwitchingOffClearsIt() {
         val am = shadowOf(ctx.getSystemService(AlarmManager::class.java))
+        fun ours() = am.scheduledAlarms.count {
+            shadowOf(it.operation).savedIntent.component?.className == ReminderReceiver::class.java.name
+        }
         NightlyReminder.set(ctx, true, 22 * 60)
-        assertNotNull(am.nextScheduledAlarm)
-        assertEquals(1, am.scheduledAlarms.size)
+        NightlyReminder.set(ctx, true, 22 * 60)   // setting it again replaces, never doubles
+        assertEquals(1, ours())
         NightlyReminder.set(ctx, false, 22 * 60)
-        assertEquals(0, am.scheduledAlarms.size)
+        assertEquals(0, ours())
         NightlyReminder.set(ctx, true, NightlyReminder.DEFAULT_MINUTES)
     }
 
